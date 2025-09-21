@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ColorBookLite — Clone</title>
+  <meta name="description" content="PWA simples para colorir. Sem cadastro. Grid de livros, modo colorir, favoritar e download." />
+  <style>
+    :root{--bg:#fff6f9;--card:#ffffff;--accent:#ffb6c1;--muted:#666}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,Arial; margin:0;background:linear-gradient(180deg,#fff 0%,#fff6f9 100%);color:#111}
+    header{padding:18px 20px;display:flex;gap:12px;align-items:center;border-bottom:1px solid rgba(0,0,0,.06);position:sticky;top:0;background:linear-gradient(180deg,rgba(255,255,255,0.96),rgba(255,255,255,0.9));backdrop-filter:blur(4px);z-index:20}
+    .logo{display:flex;align-items:center;gap:10px}
+    .logo .dot{width:38px;height:38px;border-radius:8px;background:var(--accent);display:inline-block}
+    .search{flex:1;display:flex;gap:8px}
+    .search input{flex:1;padding:10px 12px;border-radius:10px;border:1px solid rgba(0,0,0,.08)}
+    .controls{display:flex;gap:8px}
+    .btn{padding:10px 12px;border-radius:10px;border:none;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.06);cursor:pointer}
+    main{padding:18px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
+    .card{background:var(--card);border-radius:12px;padding:10px;box-shadow:0 6px 18px rgba(0,0,0,.04);display:flex;flex-direction:column;gap:8px}
+    .cover{width:100%;height:170px;border-radius:8px;background:#f3f3f3;display:block;object-fit:cover}
+    .title{font-weight:600;font-size:14px}
+    .meta{font-size:12px;color:var(--muted)}
+    .row{display:flex;gap:8px}
+
+    /* Book view */
+    .viewer{padding:18px}
+    .thumbs{display:flex;flex-wrap:wrap;gap:8px}
+    .thumb{width:120px;height:100px;border-radius:8px;background:#eee;display:inline-block;object-fit:cover}
+
+    /* Color modal */
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px}
+    .modal-inner{width:100%;max-width:980px;background:#fff;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+    .toolbar{display:flex;gap:8px;align-items:center}
+    .palette{display:flex;gap:6px}
+    .swatch{width:36px;height:36px;border-radius:8px;border:1px solid rgba(0,0,0,.06);cursor:pointer}
+    .canvas-wrap{background:#fff;border-radius:8px;overflow:hidden;display:flex;justify-content:center;align-items:center}
+    canvas{background:#fff;max-width:100%;height:auto;border-radius:4px}
+
+    footer{padding:18px;text-align:center;color:#777;font-size:13px}
+
+    @media (max-width:600px){.cover{height:140px}.thumb{width:90px;height:70px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo"><span class="dot" aria-hidden></span><div><strong>ColorBookLite</strong><div style="font-size:12px;color:var(--muted)">Sem cadastro • Offline</div></div></div>
+    <div class="search">
+      <input id="searchInput" placeholder="Buscar livros por título..." aria-label="Buscar livros" />
+    </div>
+    <div class="controls">
+      <button id="favBtn" class="btn" title="Ver favoritos">Favoritos</button>
+      <button id="importBtn" class="btn">Importar pastas</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="gridSection">
+      <div class="grid" id="booksGrid"></div>
+    </section>
+
+    <section id="viewerSection" style="display:none">
+      <button id="backToGrid" class="btn">◀ Voltar</button>
+      <div class="viewer">
+        <h2 id="bookTitle"></h2>
+        <div class="thumbs" id="thumbs"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal" style="display:none" class="modal" role="dialog" aria-modal="true">
+    <div class="modal-inner">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="toolbar">
+          <button id="closeModal" class="btn">Fechar</button>
+          <div style="margin-left:8px">Ferramentas:</div>
+          <div class="palette" id="palette"></div>
+          <button id="eraser" class="btn">Borracha</button>
+          <button id="undo" class="btn">Undo</button>
+          <button id="downloadBtn" class="btn">Baixar PNG</button>
+          <button id="saveLocal" class="btn">Salvar no dispositivo</button>
+        </div>
+        <div id="cursorInfo" style="font-size:13px;color:var(--muted)">Pincel: 12px</div>
+      </div>
+      <div class="canvas-wrap" style="padding:8px">
+        <canvas id="paintCanvas" width="800" height="1000"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <footer>App clone — substitua assets em /assets/books/{id}/page{n}.png | Criado com 💜</footer>
+
+  <input id="filePicker" type="file" webkitdirectory directory multiple style="display:none" />
+
+  <script>
+    // === DATA: sample books array (replace with your assets structure) ===
+    // Expected structure: assets/books/{id}/cover.jpg and assets/books/{id}/page1.png ...
+    const BOOK_COUNT = 35;
+    const books = Array.from({length:BOOK_COUNT}).map((_,i)=>{
+      const id = 'book'+(i+1);
+      return {id, title: 'Livro para Colorir '+(i+1), cover:`assets/books/${id}/cover.jpg`, pages: Array.from({length:10}).map((__,p)=>`assets/books/${id}/page${p+1}.png`)}
+    })
+
+    // DOM refs
+    const grid = document.getElementById('booksGrid')
+    const searchInput = document.getElementById('searchInput')
+    const viewerSection = document.getElementById('viewerSection')
+    const gridSection = document.getElementById('gridSection')
+    const thumbs = document.getElementById('thumbs')
+    const bookTitle = document.getElementById('bookTitle')
+    const backToGrid = document.getElementById('backToGrid')
+    const modal = document.getElementById('modal')
+    const paletteEl = document.getElementById('palette')
+    const paintCanvas = document.getElementById('paintCanvas')
+    const closeModal = document.getElementById('closeModal')
+    const downloadBtn = document.getElementById('downloadBtn')
+    const saveLocalBtn = document.getElementById('saveLocal')
+    const eraserBtn = document.getElementById('eraser')
+    const undoBtn = document.getElementById('undo')
+    const cursorInfo = document.getElementById('cursorInfo')
+    const favBtn = document.getElementById('favBtn')
+    const importBtn = document.getElementById('importBtn')
+    const filePicker = document.getElementById('filePicker')
+
+    // State
+    let currentBook = null
+    let currentPageIndex = 0
+    let favorites = JSON.parse(localStorage.getItem('cb_favs')||'[]')
+
+    // Render grid
+    function renderGrid(list){
+      grid.innerHTML = ''
+      list.forEach(b=>{
+        const card = document.createElement('div'); card.className='card'
+        const img = document.createElement('img'); img.className='cover'; img.alt = b.title; img.loading='lazy'; img.src = b.cover
+        const title = document.createElement('div'); title.className='title'; title.textContent = b.title
+        const meta = document.createElement('div'); meta.className='meta'; meta.textContent = '35 páginas • Categoria: Geral'
+        const row = document.createElement('div'); row.className='row'
+        const openBtn = document.createElement('button'); openBtn.className='btn'; openBtn.textContent='Abrir'; openBtn.onclick = ()=>openBook(b)
+        const fav = document.createElement('button'); fav.className='btn'; fav.textContent = favorites.includes(b.id)?'♥':'♡'; fav.onclick = (e)=>{e.stopPropagation(); toggleFav(b); fav.textContent = favorites.includes(b.id)?'♥':'♡'}
+        row.appendChild(openBtn); row.appendChild(fav)
+        card.appendChild(img); card.appendChild(title); card.appendChild(meta); card.appendChild(row)
+        grid.appendChild(card)
+      })
+    }
+
+    function openBook(book){
+      currentBook = book
+      gridSection.style.display='none'
+      viewerSection.style.display='block'
+      bookTitle.textContent = book.title
+      thumbs.innerHTML = ''
+      book.pages.forEach((p,idx)=>{
+        const t = document.createElement('img'); t.className='thumb'; t.src = p; t.loading='lazy'; t.alt = book.title+' — página '+(idx+1); t.onclick = ()=>openColorModal(idx)
+        thumbs.appendChild(t)
+      })
+    }
+
+    backToGrid.onclick = ()=>{viewerSection.style.display='none';gridSection.style.display='block'}
+
+    searchInput.addEventListener('input',()=>{
+      const q = searchInput.value.trim().toLowerCase()
+      const filtered = books.filter(b=>b.title.toLowerCase().includes(q))
+      renderGrid(filtered)
+    })
+
+    function toggleFav(book){
+      if(favorites.includes(book.id)) favorites = favorites.filter(x=>x!==book.id)
+      else favorites.push(book.id)
+      localStorage.setItem('cb_favs',JSON.stringify(favorites))
+    }
+
+    favBtn.onclick = ()=>{
+      const favList = books.filter(b=>favorites.includes(b.id))
+      renderGrid(favList.length?favList:books)
+    }
+
+    // Color modal logic
+    const ctx = paintCanvas.getContext('2d')
+    let drawing=false
+    let brush={size:12,color:'#ff6b81'}
+    let historyStack=[]
+
+    function openColorModal(pageIndex){
+      currentPageIndex = pageIndex
+      modal.style.display='flex'
+      loadPageOntoCanvas(currentBook.pages[pageIndex])
+    }
+
+    function loadPageOntoCanvas(url){
+      const img = new Image(); img.crossOrigin='anonymous'
+      img.onload = ()=>{
+        // resize canvas to image aspect (max width 800)
+        const maxW = 800
+        const scale = Math.min(1, maxW / img.width)
+        paintCanvas.width = img.width * scale
+        paintCanvas.height = img.height * scale
+        ctx.clearRect(0,0,paintCanvas.width,paintCanvas.height)
+        ctx.drawImage(img,0,0,paintCanvas.width,paintCanvas.height)
+        historyStack = [ctx.getImageData(0,0,paintCanvas.width,paintCanvas.height)]
+      }
+      img.onerror = ()=>{
+        // placeholder blank page
+        paintCanvas.width = 800; paintCanvas.height = 1000; ctx.fillStyle='#fff'; ctx.fillRect(0,0,paintCanvas.width,paintCanvas.height)
+        historyStack = [ctx.getImageData(0,0,paintCanvas.width,paintCanvas.height)]
+      }
+      img.src = url
+    }
+
+    // Drawing handlers
+    function pointerPos(e){
+      const rect = paintCanvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (paintCanvas.width / rect.width)
+      const y = (e.clientY - rect.top) * (paintCanvas.height / rect.height)
+      return {x,y}
+    }
+    paintCanvas.addEventListener('pointerdown', (e)=>{drawing=true; paintCanvas.setPointerCapture(e.pointerId); const p=pointerPos(e); ctx.beginPath(); ctx.lineCap='round'; ctx.lineJoin='round'; ctx.lineWidth=brush.size; ctx.strokeStyle=brush.color; ctx.moveTo(p.x,p.y)} )
+    paintCanvas.addEventListener('pointermove', (e)=>{if(!drawing) return; const p=pointerPos(e); ctx.lineTo(p.x,p.y); ctx.stroke();})
+    paintCanvas.addEventListener('pointerup', (e)=>{if(!drawing) return; drawing=false; try{historyStack.push(ctx.getImageData(0,0,paintCanvas.width,paintCanvas.height)); if(historyStack.length>5) historyStack.shift()}catch(err){} })
+
+    // Palette
+    const paletteColors = ['#000000','#ff6b81','#ffb86b','#ffd166','#6be4a4','#7bdff6','#9b8cff','#ffffff']
+    paletteColors.forEach(c=>{const s=document.createElement('div'); s.className='swatch'; s.style.background=c; s.title=c; s.onclick=()=>{brush.color=c; eraserMode=false; cursorInfo.textContent='Pincel: '+brush.size+'px';}; paletteEl.appendChild(s)})
+    let eraserMode=false
+    eraserBtn.onclick = ()=>{eraserMode = !eraserMode; if(eraserMode){brush.color='#ffffff'; eraserBtn.textContent='Borracha (ON)'} else {brush.color='#000000'; eraserBtn.textContent='Borracha'}}
+
+    undoBtn.onclick = ()=>{ if(historyStack.length>1){ historyStack.pop(); const imgd = historyStack[historyStack.length-1]; ctx.putImageData(imgd,0,0)} }
+
+    downloadBtn.onclick = ()=>{
+      const a = document.createElement('a'); a.download = (currentBook?currentBook.id:'page')+"-p"+(currentPageIndex+1)+'.png'; a.href = paintCanvas.toDataURL('image/png'); a.click()
+    }
+
+    saveLocalBtn.onclick = ()=>{
+      // save painted page to localStorage (keyed by book+page)
+      try{
+        const key = 'cb_saved_'+currentBook.id+'_p'+(currentPageIndex+1)
+        localStorage.setItem(key, paintCanvas.toDataURL('image/png'))
+        alert('Salvo no navegador (localStorage).')
+      }catch(e){alert('Falha ao salvar — talvez imagem muito grande para localStorage.')}
+    }
+
+    closeModal.onclick = ()=>{modal.style.display='none'}
+
+    // Import folder (webkitdirectory) to map files to books structure
+    importBtn.onclick = ()=>filePicker.click()
+    filePicker.addEventListener('change', async (ev)=>{
+      const files = Array.from(ev.target.files)
+      if(!files.length) return
+      // Build map by folder name: assume files like book1/page1.png or book1/cover.jpg
+      const map = {}
+      files.forEach(f=>{
+        const parts = f.webkitRelativePath.split('/')
+        if(parts.length<2) return
+        const book = parts[0]
+        const filename = parts.slice(1).join('/')
+        if(!map[book]) map[book]={id:book,title:book,cover:null,pages:[]}
+        if(filename.toLowerCase().includes('cover')){
+          const url = URL.createObjectURL(f); map[book].cover = url
+        } else if(filename.match(/page.*\.png|page.*\.jpg|.*\.png|.*\.jpg/i)){
+          const url = URL.createObjectURL(f); map[book].pages.push(url)
+        }
+      })
+      // convert map to array
+      const arr = Object.values(map).map(b=>{ if(!b.cover && b.pages[0]) b.cover=b.pages[0]; return b })
+      if(arr.length){ books.length=0; arr.forEach(a=>books.push(a)); renderGrid(books) }
+    })
+
+    // Init
+    renderGrid(books)
+
+    // Simple service worker registration by creating blob and registering inline
+    if('serviceWorker' in navigator){
+      const swCode = `self.addEventListener('install',e=>{self.skipWaiting();});self.addEventListener('fetch',e=>{ /* basic: allow network then fallback to cache if you implement caching */ });`;
+      const blob = new Blob([swCode],{type:'application/javascript'});
+      const swUrl = URL.createObjectURL(blob);
+      navigator.serviceWorker.register(swUrl).catch(()=>{})
+    }
+
+    // Accessibility: keyboard close modal
+    window.addEventListener('keydown',e=>{if(e.key==='Escape'){ if(modal.style.display==='flex') modal.style.display='none' }})
+
+  </script>
+</body>
+</html>
